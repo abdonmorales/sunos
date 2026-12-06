@@ -1,0 +1,67 @@
+# Boots the ISOs built by a run of iso.yml in QEMU (with KVM) and saves
+# screenshots and the serial log. Can also be started by hand for an earlier run.
+name: Boot test
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID of the iso.yml run whose ISOs to boot"
+        required: true
+
+jobs:
+  boot:
+    name: Boot ${{ matrix.edition }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [desktop, server]
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        id: get
+        with:
+          name: iso-${{ matrix.edition }}
+          path: iso
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Boot in QEMU
+        if: steps.get.outcome == 'success'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 imagemagick socat >/dev/null
+          sudo chmod 666 /dev/kvm
+          ISO=$(ls iso/*.iso | head -1)
+          ls -l "$ISO"
+          mkdir -p boot
+          qemu-system-x86_64 -enable-kvm -m 6144 -smp 2 -cpu host \
+            -cdrom "$ISO" -boot d -vga std -display none \
+            -serial file:boot/serial.log \
+            -monitor unix:boot/monitor.sock,server,nowait &
+          QPID=$!
+          prev=0
+          for t in 30 60 120 180 300 420 600; do
+            sleep $(( t - prev )); prev=$t
+            kill -0 $QPID 2>/dev/null || { echo "QEMU exited early"; break; }
+            echo "screendump boot/screen-$(printf %03d $t)s.ppm" | socat - UNIX-CONNECT:boot/monitor.sock >/dev/null || true
+          done
+          kill $QPID || true
+          sleep 2
+          for f in boot/*.ppm; do convert "$f" "${f%.ppm}.png" && rm "$f"; done
+          ls -l boot
+          tail -60 boot/serial.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.get.outcome == 'success'
+        with:
+          name: boot-${{ matrix.edition }}
+          path: boot/
+          retention-days: 14

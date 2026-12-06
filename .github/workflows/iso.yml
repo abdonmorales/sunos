@@ -69,31 +69,11 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      - name: Boot test in QEMU
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 imagemagick socat
-          sudo chmod 666 /dev/kvm
-          ISO=$(ls iso/*.iso | head -1)
-          mkdir -p boot
-          qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 -cpu host \
-            -cdrom "$ISO" -boot d -vga std -display none \
-            -serial file:boot/serial.log \
-            -monitor unix:boot/monitor.sock,server,nowait &
-          QPID=$!
-          for t in 30 60 120 180 300 420; do
-            sleep $(( t - ${prev:-0} )); prev=$t
-            echo "screendump boot/screen-${t}s.ppm" | socat - UNIX-CONNECT:boot/monitor.sock || true
-            kill -0 $QPID || { echo "QEMU exited early"; break; }
-          done
-          kill $QPID || true
-          for f in boot/*.ppm; do convert "$f" "${f%.ppm}.png" && rm "$f"; done
-          ls -l boot
-          tail -50 boot/serial.log || true
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: boot-${{ matrix.edition || 'desktop' }}
-          path: boot/
-          retention-days: 14
+  # Boot on a fresh runner: the build VM is still running on the build runner
+  # and booting a second VM there ran it out of memory
+  boot:
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/boot.yml
+    with:
+      run_id: ${{ github.run_id }}
