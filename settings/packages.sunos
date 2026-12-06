@@ -181,7 +181,8 @@ eject
 # linux-c7-nss
 # linux-c7-alsa-lib
 # linux-c7-cups-libs
-falkon-qt6
+# optional: FreeBSD 14.5's quarterly packages have no falkon-qt6 build (Dec 2026)
+optional:falkon-qt6
 # Needed by gmenudbusmenuproxy which is required for the global menu
 kf5-kconfig
 # Needed by Dock
@@ -207,7 +208,8 @@ graphics/libqrencode
 # Needed to play mp3 without hassle
 audio/mpg321
 # Needed so that the clipboard works when applications are closed
-deskutils/qlipper
+# optional: FreeBSD 14.5's quarterly packages have no qlipper build (Dec 2026)
+optional:qlipper
 # Needed to set Xorg cursor and root window background
 x11/xsetroot
 # Neeed by Burn Optical Disc.app
