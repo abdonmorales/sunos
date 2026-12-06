@@ -49,7 +49,7 @@ jobs:
             -monitor unix:boot/monitor.sock,server,nowait &
           QPID=$!
           prev=0
-          for t in 30 60 120 180 300 420 600; do
+          for t in 5 10 15 20 30 45 60 90 120 180 300 420 600; do
             sleep $(( t - prev )); prev=$t
             kill -0 $QPID 2>/dev/null || { echo "QEMU exited early"; break; }
             echo "screendump boot/screen-$(printf %03d $t)s.ppm" | socat - UNIX-CONNECT:boot/monitor.sock >/dev/null || true
@@ -59,6 +59,10 @@ jobs:
           for f in boot/*.ppm; do convert "$f" "${f%.ppm}.png" && rm "$f"; done
           ls -l boot
           tail -60 boot/serial.log || true
+          # Also print distinct screenshots into the log, so they can be read without downloading the artifact
+          md5sum boot/*.png | sort | uniq -w32 | while read -r sum f; do
+            echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
