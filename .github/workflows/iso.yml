@@ -17,7 +17,16 @@ jobs:
       matrix:
         edition: ["", "server"]
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from SHA-256 repositories, so fetch with git directly
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Free disk space on the runner
         run: |
