@@ -42,7 +42,7 @@ jobs:
           copyback: true
           envs: "EDITION BUILDNUMBER"
           prepare: |
-            pkg install -y git zip
+            pkg install -y git zip wget unzip
           run: |
             set -e
             freebsd-version -ku
