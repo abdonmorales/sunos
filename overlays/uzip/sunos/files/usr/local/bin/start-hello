@@ -308,6 +308,17 @@ gmenudbusmenuproxy &
 sleep 1 # This seems to be absolutely critical. Without this the desktop does not boot
 daemon -R 3 launch /System/Filer.app/Filer &
 
+# Play the startup chime once the desktop is up.
+# A sound file named ~/.config/hello/startup-chime.* replaces it for one user,
+# and ~/.config/hello/.noStartupChime turns it off
+if [ ! -e "${HOME}/.config/hello/.noStartupChime" ] ; then
+  CHIME=$(ls "${HOME}"/.config/hello/startup-chime.* 2>/dev/null | head -n 1)
+  [ -n "${CHIME}" ] || CHIME=/usr/local/share/sounds/sunos/startup-chime.wav
+  if [ -f "${CHIME}" ] ; then
+    mpv --no-config --really-quiet --no-terminal --no-video "${CHIME}" >/dev/null 2>&1 &
+  fi
+fi
+
 # Welcome Wizard and file system indexing
 if [ ! -e "${HOME}/.config/hello/.helloSetupDone" ] ; then
   launch Welcome
