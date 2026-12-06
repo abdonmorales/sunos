@@ -1,0 +1,352 @@
+#!/bin/sh
+
+set -x
+
+# from /usr/local/share/xsessions
+# where the display manager (login window) picks it up
+
+# Kill leftovers from previous session
+killall daemon
+
+# Normally $PATH gets changed by slim anyway so it's probably ok to change it here again
+# The closer to the user, the more upfront so that users can override what the system provides
+# and helloSystem can override what FreeBSD provides
+export PATH=~/bin:~/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/games:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Use library to display symbols for keyboard shortcuts
+# https://github.com/helloSystem/hello/issues/46
+export LD_PRELOAD=/usr/local/lib/libQKeySequenceOverride.so.1.0.0
+
+# Find out whether we are running in a virtual machine
+VM_GUEST=$(/sbin/sysctl -n kern.vm_guest)
+HV_VENDOR=$(/sbin/sysctl -n hw.hv_vendor | /usr/bin/awk '{print $1}')
+
+if [ "${VM_GUEST}" = "xen" ]; then
+  export VIRTUAL_MACHINE=YES
+fi
+
+if [ "${VM_GUEST}" = "vmware" ]; then
+  export VIRTUAL_MACHINE=YES
+fi
+
+if [ "${VM_GUEST}" = "kvm" ]; then
+  export VIRTUAL_MACHINE=YES
+fi
+
+if [ "${HV_VENDOR}" = "bhyve" ]; then
+  export VIRTUAL_MACHINE=YES
+fi
+
+if [ -f "/usr/sbin/pciconf" ] ; then
+  /usr/sbin/pciconf -lv 2>/dev/null | /usr/bin/grep -q VirtualBox 2>/dev/null
+  if [ $? -eq 0 ] ; then
+      export VIRTUAL_MACHINE=YES
+      /usr/local/bin/VBoxClient-all & # Since /usr/local/etc/xdg/autostart/ is not interpreted
+  fi
+fi
+
+if [ -f "/usr/sbin/pciconf" ] ; then
+  /usr/sbin/pciconf -lv 2>/dev/null | /usr/bin/grep -q VMware 2>/dev/null
+  if [ $? -eq 0 ] ; then
+      export VIRTUAL_MACHINE=YES
+      /usr/local/bin/vmware-user-suid-wrapper & # Since /usr/local/etc/xdg/autostart/ is not interpreted
+  fi
+fi
+
+if [ -f "/usr/sbin/pciconf" ] ; then
+  /usr/sbin/pciconf -lv 2>/dev/null | /usr/bin/grep -q QXL 2>/dev/null
+  if [ $? -eq 0 ] ; then
+      export VIRTUAL_MACHINE=YES
+  fi
+fi
+
+# Disable core dumps for applications
+ulimit -c 0
+
+# Enable FUSE and allow non-root users to mount
+# FIXME: Remove the need for those lines in this script; how?
+# FIXME: It will not work in installed mode like this, because the user may not be able to use sudo without entering a password
+sudo sysctl vfs.usermount=1 || true
+sudo kldload fuse.ko 2>/dev/null || true # FreeBSD up to 12.x
+sudo kldload fusefs.ko 2>/dev/null || true # FreeBSD 13+, violates POLA
+
+# TODO: Remove once confirmed no longer needed. We are no longer using chroot
+# # Reload if_iwm.ko and its firmware modules like
+# # iwm7265fw.ko and iwm7265Dfw.ko to get Intel WLAN to work
+# # when the system is chrooted
+# if [ $(kldstat| grep 'if_iwm.ko' | awk '{print $5}' | xargs) = "if_iwm.ko" ] ; then
+#   echo "Reloading if_iwm.ko and its firmware modules"
+#   sudo kldunload if_iwm.ko
+#   FW_MODULES=$(kldstat| grep 'iwm.*fw.ko' | awk '{print $5}' | xargs)
+#   kldunload $FW_MODULES
+#   sudo kldunload if_iwm.ko 2>/dev/null || true
+#   kldload $FW_MODULES
+#   sudo kldload if_iwm.ko
+# fi
+
+# Prevent Gnome-related processes at-spi-bus-launcher
+# and at-spi2-registryd from bleeding into our system
+# https://bbs.archlinux.org/viewtopic.php?pid=1789644#p1789644
+export NO_AT_BRIDGE=1
+
+# Start D-Bus and export DBUS_SESSION_BUS_ADDRESS;
+# this is needed for D-Bus Activation to work, which gvfs requires to work
+if [ -z $DBUS_SESSION_BUS_ADDRESS ] ; then
+  export $(dbus-launch)
+fi
+
+# Allow for sshfs to ask for a password
+# and to do identity verification
+if [ -z $SSH_AUTH_SOCK ] ; then
+  eval $(ssh-agent -a "/tmp/${USER}-ssh-agent")
+  export SSH_ASKPASS=/usr/local/bin/lxqt-openssh-askpass
+  export SSH_AUTH_SOCK="${SOCKET_PATH}"
+fi
+
+# Set locale if it is not set already
+# and if /usr/local/var/localize/include exists
+# (might have been created by the localize script during boot)
+# On FreeBSD before 13, $LANG is unset. Starting with 13, it is "C.UTF-8" when it is not specified. This is not POLA
+if [ -f "/usr/local/etc/X11/xorg.conf.d/00-keyboard.conf" ] ; then
+  echo "Skipping keyboard autoconfiguration because /usr/local/etc/X11/xorg.conf.d/00-keyboard.conf exists"
+else
+  if [ -e "/usr/local/var/localize/include" ] ; then
+    . /usr/local/var/localize/include
+    export LANG
+    export MM_CHARSET
+    export TZ # This leads to correct time, and to time/date formatting
+    COUNTRY=$(echo "${LANG}" | cut -d _ -f 2 | cut -d "." -f 1 | tr '[A-Z]' '[a-z]')
+    setxkbmap -layout "${COUNTRY}"
+    setxkbmap -variant nodeadkeys 2>/dev/null
+    setxkbmap -query
+  fi
+fi
+
+# Use sysmouse if there is a problem with the touchpad; Credits: NomadBSD
+tpquirk
+
+# Enable tapping on touchpad; Credits: NomadBSD
+enable_tapping
+
+# Swap keys:
+# On both PC and Apple keyboards, the key left from the space bar
+# shall be used to invoke menu shortcuts (which applications tend to
+# put on "Ctrl"). Cleaner ways to accomplish this would be welcome.
+# TODO: Make this possible to change in the GUI due to popular request
+# no matter what is printed on it
+# TODO: Make this per-keyboard so that one can have Apple and PC keyboards
+# attached at the same time while each one gets its correct treatment
+# TODO: Make this hot-pluggable so that keyboards can come and go
+# NOTE: In Linux, the driver for Apple keyboards has an option to do this swap
+# directly in the kernel driver
+DONOTSWAPCOMMANDKEY=$(grep -r "DoNotSwapCommandKey=true" ~/.config/hello/keyboard.conf)
+if [ -z "${DONOTSWAPCOMMANDKEY}" ] ; then
+  APPLE_KEYBOARD_DETECTED=$(sysctl kern.evdev.input | grep Apple | grep Keyboard)
+  if [ -z "${APPLE_KEYBOARD_DETECTED}" ] ; then
+    # On PC keyboards, swap Ctrl and Alt
+    # FIXME: How to do this also for the right-hand side?
+    setxkbmap -option ctrl:swap_lalt_lctl
+  else
+    # On Apple keyboards, swap Ctrl and Command
+    setxkbmap -option ctrl:swap_lwin_lctl,ctrl:swap_rwin_rctl
+  fi
+fi
+
+# Disable Caps Lock key
+DONOTDISABLECAPSLOCK=$(grep -r "DoNotDisableCapslockKey=true" ~/.config/hello/keyboard.conf)
+if [ -z "${DONOTDISABLECAPSLOCK}" ] ; then
+  setxkbmap -option caps:none
+fi
+
+# Export XDG environment variables,
+# these may be used by applications that run inside the desktop session
+
+HERE="$(dirname "$(readlink -f "${0}")")"
+
+export XDG_CACHE_HOME=~/.cache
+export XDG_CONFIG_DIRS=/etc:/usr/local/etc/xdg:/usr/share:/usr/local/share
+export XDG_CONFIG_HOME=~/.config
+export XDG_DATA_DIRS=~/.local/share:/usr/local/share:/usr/share
+export XDG_DATA_HOME=~/.local/share
+export XDG_SESSION_CLASS=user
+export XDG_SESSION_TYPE=x11
+
+if [ -z "${XDG_RUNTIME_DIR}" ] ; then
+  export XDG_RUNTIME_DIR=/var/run/user/$(id -u)
+fi
+
+# When 'sudo -A -E <command>' is executed, use this helper application to get the password
+export SUDO_ASKPASS=/usr/local/bin/askpass
+# Using sudo.conf resulted in a password dialog when X starts
+
+# Ensure users are never dropped into vi
+export VISUAL=/usr/local/bin/nano
+export EDITOR=/usr/local/bin/nano
+
+# Enable GPU acceleration in Falkon and other WebEngine based browsers
+# Test with:
+# chrome://gpu
+export QTWEBENGINE_CHROMIUM_FLAGS="--ignore-gpu-blacklist --enable-gpu-rasterization --enable-native-gpu-buffers"
+
+##################
+# Global menus for Gtk applications
+# 
+# https://github.com/rilian-la-te/vala-panel-appmenu/blob/master/subprojects/appmenu-gtk-module/README.md
+##################
+
+if [ -n "$GTK_MODULES" ]; then
+    GTK_MODULES="${GTK_MODULES}:appmenu-gtk-module"
+else
+    GTK_MODULES="appmenu-gtk-module"
+fi
+
+if [ -z "$UBUNTU_MENUPROXY" ]; then
+    UBUNTU_MENUPROXY=1
+fi
+
+export GTK_MODULES
+export UBUNTU_MENUPROXY
+
+# Export other environment variables
+export QT_QPA_PLATFORMTHEME=panda
+
+# Calculate DPI and determine whether we have a HiDPI screen. TODO: Is there a better way?
+# Get vertical size in cm
+vertical_cm=$(cat /var/log/Xorg.0.log | grep "Max Image Size \[cm\]" | rev |  cut -d ":" -f 1 | rev | xargs | tail -n 1)
+# Get vertical size in inches, return int; man units
+vertical_inches=$(units -q -t  ${vertical_cm}" cm" inches | cut -d "." -f 1)
+# echo "${vertical_inches}"
+vertical_pixels=$(cat /var/log/Xorg.0.log | grep "using initial mode" | cut -d x -f 2 | cut -d " " -f 1 | xargs | tail -n 1)
+# echo "${vertical_pixels}"
+dpi=$(expr "${vertical_pixels}" / "${vertical_inches}")
+# echo "${dpi}"
+# On some systems, vertical_cm and/or vertical_pixels may not be there; in this case do not assume HiDPI
+if [ "${dpi}" -gt 160 ] && [ ! -z "${vertical_cm}" ] && [ ! -z "${vertical_pixels}" ] ; then
+  echo "Assuming HiDPI"
+  HIDPI="YES"
+else
+  echo "Not assuming HiDPI"
+fi
+
+if [ "$HIDPI" != "" ] ; then
+  export QT_SCALE_FACTOR=2
+  # Export high-DPI settings:
+  # QT_ENABLE_HIGHDPI_SCALING sice Qt 5.14 enables automatic scaling
+  # based on the pixel density of the monitor.
+  # Replaces QT_AUTO_SCREEN_SCALE_FACTOR.
+  # https://lists.qt-project.org/pipermail/development/2019-September/037434.html
+  # export QT_ENABLE_HIGHDPI_SCALING=1 # Does not really seem to do anything? Because Xorg always sets DPI to 96 regardless of the facts
+  export GDK_SCALE=2 # Working, but only for ints
+  # export GDK_DPI_SCALE=1.5 # Not working
+  # See https://ricostacruz.com/til/fractional-scaling-on-xorg-linux for a possible solution
+  # for other scaling factors
+  export BREEZE_SCALE_FACTOR=$QT_SCALE_FACTOR # https://github.com/helloSystem/KWin/issues/3
+fi
+
+# Launch per-user daemons
+
+# Candicate for removal: Global keyboard shortcuts are now managed by kglobalaccel
+# It reads its configuration from
+# ${XDG_CONFIG_HOME}/lxqt/globalkeyshortcuts.conf
+# --config-file=FILENAME can be used several times, the last one is used for saving
+# TODO: Move this functionality into Menu?
+# /usr/local/bin/lxqt-globalkeysd &
+
+# Window decorations
+if [ "$HIDPI" = "" ] ; then
+  xrdb -load ~/.Xresources # Ensure a constant font DPI setting; https://linuxreviews.org/HOWTO_set_DPI_in_Xorg
+else
+  xrdb -load ~/.Xresources-2x # Also change cursor size
+fi
+
+# TODO: Remove once confirmed no longer needed
+# Temporary workaround for https://github.com/helloSystem/ISO/issues/316
+# export KWIN_COMPOSE=02
+# if [ ! -z  $(sysctl hw.nvidia.version 2>/dev/null) ] ; then
+#   export KWIN_OPENGL_INTERFACE="egl"
+#   export KWIN_TRIPLE_BUFFER=1
+# fi
+
+/System/KWin.app/KWin 2>/dev/null &
+
+# Desktop notifications
+dunst &
+
+# Sound mixer on FreeBSD; would need a space to show tray icons in Menubar;
+# should possibly be launched by it if available?
+# dsbmixer -i
+# Battery monitor, same
+# dsbbatmon
+# Same for
+# dsbmc
+
+# Variable color temperature
+# without getlalo it would use network localization from geoclue2,
+# with getlalo it gets the location from /var/db/zoneinfo
+# which we possibly should set in the Welcome Wizard,
+# but then the color would be wrong for the Welcome Wizard
+# Do not run this if we are running inside a virtual machine
+if [ -z "$VIRTUAL_MACHINE" ] ; then
+  redshift -t 6500:5500 -l$(getlalo) &
+fi
+
+# If we still have no LANG, ask the user
+if [ -z "${LANG}" ] || [ "C.UTF-8" = "${LANG}" ]  ; then
+  export LANG=$(launch /System/Language.app)
+fi
+
+# Menubar (restart automatically if it crashes)
+export GTK_MODULES=appmenu-gtk-module
+daemon -R 3 launch /System/Menu.app/Menu &
+
+# FIXME: Does the next line have to run AFTER menubar?
+# Else we see no QMenus at all, as if something was badly crashing?
+### "${HERE}"/dde-globalmenu-service & # gmenudbusmenuproxy without Plasma deps
+gmenudbusmenuproxy &
+
+# Desktop (restart automatically if it crashes)
+sleep 1 # This seems to be absolutely critical. Without this the desktop does not boot
+daemon -R 3 launch /System/Filer.app/Filer &
+
+# Welcome Wizard and file system indexing
+if [ ! -e "${HOME}/.config/hello/.helloSetupDone" ] ; then
+  launch Welcome
+  ( sleep 120 && balooctl enable || true ) & # Enable indexing after 2 minutes
+else
+  if [ "${USER}" != "liveuser" ] ; then
+    ( sleep 30 && daemon -r -R 120 baloo_file || true ) & # Resume indexing after 30 seconds and restart it if it fails
+  fi
+fi
+
+
+# Wait for Menu to appear on D-Bus; this is needed for autostart to work properly
+while true; do 
+  RESULT=$(dbus-send --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep AppMenu)
+  sleep 1
+  if [ "${RESULT}" != "" ] ; then
+    break
+  fi
+done
+
+# System-wide autostart
+for APP in /Applications/Autostart/* ; do
+  echo "Autostarting ${APP}"
+  # sleep 0.5
+  launch "${APP}" &
+done
+# Per-user autostart
+# for APP in ~/Applications/Autostart/* ; do
+#   echo "Autostarting ${APP}"
+#   launch "${APP}" &
+# done
+
+# Create placeholder .app bundles for applications installed with pkg
+daemon -R 3 desktop2app &
+
+# Prevent error message from appearing when the Trash directory does not exist yet
+# TODO: Handle this in Filer, then remove here
+mkdir -p ~/.local/share/Trash/files
+
+# Here we must start something that never exits;
+# the session ends when that thing exits
+/usr/local/bin/pause

@@ -1,0 +1,3 @@
+[Default Applications]
+application/zip=mountarchive.desktop
+application/x-cd-image=mount_md.desktop

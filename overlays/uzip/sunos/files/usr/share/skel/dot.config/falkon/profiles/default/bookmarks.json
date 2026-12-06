@@ -1,0 +1,131 @@
+{
+    "roots": {
+        "bookmark_bar": {
+            "children": [
+            ],
+            "description": "",
+            "expanded": true,
+            "expanded_sidebar": true,
+            "name": "",
+            "type": "folder"
+        },
+        "bookmark_menu": {
+            "children": [
+                {
+                    "children": [
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "BSD Now Podcast",
+                            "type": "url",
+                            "url": "https://www.bsdnow.tv/",
+                            "visit_count": 0
+                        },
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "FreshPorts",
+                            "type": "url",
+                            "url": "https://www.freshports.org/",
+                            "visit_count": 0
+                        },
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "FreeBSD Porter's Handbook",
+                            "type": "url",
+                            "url": "https://docs.freebsd.org/en/books/porters-handbook/book.html",
+                            "visit_count": 0
+                        }
+                    ],
+                    "description": "",
+                    "expanded": false,
+                    "expanded_sidebar": false,
+                    "name": "FreeBSD",
+                    "type": "folder"
+                },
+                {
+                    "children": [
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "helloSystem on Twitter",
+                            "type": "url",
+                            "url": "https://twitter.com/hashtag/helloSystem?src=hashtag_click&f=live",
+                            "visit_count": 0
+                        },
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "helloSystem Discussion Forum",
+                            "type": "url",
+                            "url": "https://github.com/helloSystem/hello/discussions",
+                            "visit_count": 0
+                        },
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "helloSystem Chat on Matrix",
+                            "type": "url",
+                            "url": "https://app.element.io/#/room/%23helloSystem:matrix.org",
+                            "visit_count": 0
+                        },
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "helloSystem Documentation",
+                            "type": "url",
+                            "url": "https://hellosystem.github.io/docs/",
+                            "visit_count": 0
+                        }
+                    ],
+                    "description": "",
+                    "expanded": false,
+                    "expanded_sidebar": false,
+                    "name": "helloSystem",
+                    "type": "folder"
+                },
+                {
+                    "children": [
+                        {
+                            "description": "",
+                            "keyword": "",
+                            "name": "Continuing Ed - with Edward Snowden",
+                            "type": "url",
+                            "url": "https://edwardsnowden.substack.com/",
+                            "visit_count": 0
+                        },
+                		{
+                    		"description": "",
+                    		"keyword": "",
+                    		"name": "Watch Video on Invidious",
+                    		"type": "url",
+                    		"url": "https://docs.invidious.io/instances",
+                    		"visit_count": 0
+                		}
+                    ],
+                    "description": "",
+                    "expanded": false,
+                    "expanded_sidebar": false,
+                    "name": "Privacy",
+                    "type": "folder"
+                },
+            ],
+            "description": "",
+            "expanded": true,
+            "expanded_sidebar": true,
+            "name": "",
+            "type": "folder"
+        },
+        "other": {
+            "children": [
+            ],
+            "description": "",
+            "expanded": true,
+            "expanded_sidebar": true,
+            "name": "",
+            "type": "folder"
+        }
+    },
+    "version": 1
+}

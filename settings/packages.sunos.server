@@ -1,0 +1,41 @@
+# Installed in addition to settings/packages.sunos when building with EDITION=server
+# Server and code development applications
+# git: not listed; git-lite (settings/packages.common-*) already provides it,
+# and the two packages conflict with each other
+subversion
+vim
+# optional: FreeBSD's package builders sometimes skip vscode for a while
+optional:vscode
+emacs
+evolution-data-server
+# Services from OS X Server 3.0.2 (os-x-server-src), as current FreeBSD packages.
+# All are installed but not enabled; enable them in /etc/rc.conf.
+# Apple's mod_bw has no package and is built by settings/script.sunos
+# HTTPServer: Apache web server
+apache24
+# PostgreSQL (Apple shipped 9.2)
+postgresql18-server
+# Mail: dovecot with Sieve (pigeonhole), and the spam and virus filters
+dovecot
+dovecot-pigeonhole
+spamassassin
+amavisd-new
+clamav
+# freeradius
+freeradius3
+# ChatServer (Apple's jabberd2) is built by settings/script.sunos from Morales
+# Research's ChatServer repository. What it links against:
+expat
+libidn
+udns
+gsasl
+sqlite3
+openldap26-client
+# and what it is built with
+autoconf
+automake
+libtool
+pkgconf
+gmake
+# apache_mod_bonjour: Bonjour (DNS-SD) advertising for Apache
+ap24-mod_dnssd

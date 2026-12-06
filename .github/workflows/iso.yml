@@ -1,0 +1,84 @@
+# Builds the SunOS ISO in a FreeBSD 14 VM and boot-tests it in QEMU.
+# GitHub's Linux runners have KVM, so both VMs run with hardware acceleration.
+name: ISO build and boot test
+
+on:
+  push:
+    branches: [experimental]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build ${{ matrix.edition || 'desktop' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ["", "server"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build in FreeBSD 14
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14"
+          mem: 12288
+          sync: rsync
+          copyback: true
+          envs: "EDITION BUILDNUMBER"
+          prepare: |
+            pkg install -y git
+          run: |
+            set -e
+            freebsd-version -ku
+            df -h
+            sh build.sh sunos
+            mkdir -p iso
+            cp /usr/local/furybsd/iso/sunos-* iso/
+            ls -l iso
+            df -h
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILDNUMBER: ${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso-${{ matrix.edition || 'desktop' }}
+          path: iso/*.iso
+          retention-days: 7
+          compression-level: 0
+
+      - name: Boot test in QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 imagemagick socat
+          sudo chmod 666 /dev/kvm
+          ISO=$(ls iso/*.iso | head -1)
+          mkdir -p boot
+          qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 -cpu host \
+            -cdrom "$ISO" -boot d -vga std -display none \
+            -serial file:boot/serial.log \
+            -monitor unix:boot/monitor.sock,server,nowait &
+          QPID=$!
+          for t in 30 60 120 180 300 420; do
+            sleep $(( t - ${prev:-0} )); prev=$t
+            echo "screendump boot/screen-${t}s.ppm" | socat - UNIX-CONNECT:boot/monitor.sock || true
+            kill -0 $QPID || { echo "QEMU exited early"; break; }
+          done
+          kill $QPID || true
+          for f in boot/*.ppm; do convert "$f" "${f%.ppm}.png" && rm "$f"; done
+          ls -l boot
+          tail -50 boot/serial.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-${{ matrix.edition || 'desktop' }}
+          path: boot/
+          retention-days: 14
