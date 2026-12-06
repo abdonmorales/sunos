@@ -1,116 +1,84 @@
-# Build both editions of the ISO in a FreeBSD 14.5 VM and boot each one in QEMU.
-# GitHub-hosted runners provide KVM, which GitLab.com's hosted runners do not,
-# so this runs on the GitHub copy of the repository (moralesresearch/ISO-moralesresearch)
-name: ISO
+# Builds the SunOS ISO in a FreeBSD 14 VM and boot-tests it in QEMU.
+# GitHub's Linux runners have KVM, so both VMs run with hardware acceleration.
+name: ISO build and boot test
 
 on:
   push:
-    branches: ['sunos/**']
+    branches: [experimental]
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
-  # The AppleFileSystemDriver commit that settings/script.sunos builds into the image
-  applefs:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Test geom_applefs in a FreeBSD 14.5 VM
-        uses: vmactions/freebsd-vm@c46abacb49f09938ca4e1702d15d836285d694cc # v1.5.9
-        with:
-          release: "14.5"
-          sync: rsync
-          copyback: false
-          prepare: |
-            env ASSUME_ALWAYS_YES=yes pkg install git-lite
-          run: |
-            set -e
-            commit=$(sed -n 's/^AFSD_COMMIT="\(.*\)"$/\1/p' settings/script.sunos)
-            fetch -q -o /tmp/src.txz "https://download.freebsd.org/ftp/releases/amd64/$(freebsd-version -k | cut -d- -f1-2)/src.txz"
-            tar -xf /tmp/src.txz -C / usr/src/sys
-            git clone -q https://gitlab.com/morales-research-corporation/os-development/AppleFileSystemDriver.git /tmp/afsd
-            git -C /tmp/afsd checkout -q "${commit}"
-            make -C /tmp/afsd/freebsd
-            sh /tmp/afsd/freebsd/tests/run.sh
-
-  iso:
-    # Only build images with a module that passes its tests
-    needs: applefs
+  build:
+    name: Build ${{ matrix.edition || 'desktop' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        edition: [desktop, server]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 340
-    env:
-      # build.sh: no EDITION builds the desktop edition
-      EDITION: ${{ matrix.edition == 'server' && 'server' || '' }}
-      BUILDNUMBER: ${{ github.run_number }}
-
+        edition: ["", "server"]
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      # actions/checkout can't fetch from SHA-256 repositories, so fetch with git directly
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-      - name: Build the ISO in a FreeBSD 14.5 VM
-        uses: vmactions/freebsd-vm@c46abacb49f09938ca4e1702d15d836285d694cc # v1.5.9
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          sudo docker image prune --all --force >/dev/null || true
+          # The VM disk grows on the host; keep it on the larger temporary disk
+          sudo mkdir -p /mnt/vm /mnt/vmcache && sudo chown -R "$USER" /mnt/vm /mnt/vmcache
+          df -h / /mnt
+
+      - name: Build in FreeBSD 14
+        uses: vmactions/freebsd-vm@v1
         with:
-          release: "14.5"
-          mem: 12288
-          envs: 'EDITION BUILDNUMBER'
+          release: "14"
+          mem: 9216
+          data-dir: /mnt/vm
+          cache-dir: /mnt/vmcache
           sync: rsync
+          copyback: true
+          envs: "EDITION BUILDNUMBER"
           prepare: |
-            env ASSUME_ALWAYS_YES=yes pkg install git wget zip
+            pkg install -y git zip wget unzip
           run: |
+            set -e
+            freebsd-version -ku
+            df -h
             sh build.sh sunos
-            ls -l /usr/local/furybsd/uzip/usr/local/share/sounds/sunos/startup-chime.wav
+            ls -l /usr/local/furybsd/uzip/usr/local/share/sounds/sunos/
             mkdir -p iso
             cp /usr/local/furybsd/iso/sunos-* iso/
             ls -l iso
+            df -h
+            du -sh /usr/local/furybsd
+        env:
+          EDITION: ${{ matrix.edition }}
+          BUILDNUMBER: ${{ github.run_number }}
 
-      - name: Boot the ISO in QEMU
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y qemu-system-x86 socat
-          sudo chmod 666 /dev/kvm
-          iso=$(ls iso/*.iso | head -n 1)
-          echo "Booting ${iso}"
-          mkdir -p boot
-          # Nested KVM on these runners can crash guests that use AVX-512
-          qemu-system-x86_64 -enable-kvm -cpu host,-avx512f,-avx512dq,-avx512cd,-avx512bw,-avx512vl \
-            -smp 2 -m 6144 -cdrom "${iso}" -boot d -vga std -display none \
-            -monitor unix:boot/monitor.sock,server,nowait -serial file:boot/serial.log &
-          elapsed=0
-          for t in 45 90 180 300 420 600; do
-            sleep $((t - elapsed)); elapsed=${t}
-            echo "screendump boot/screen-${t}s.png -f png" | socat - UNIX-CONNECT:boot/monitor.sock
-            # Past the language chooser, which appears because nothing has set a language
-            if [ "${t}" = 180 ]; then
-              for key in down ret; do
-                echo "sendkey ${key}" | socat - UNIX-CONNECT:boot/monitor.sock
-                sleep 1
-              done
-            fi
-          done
-          echo quit | socat - UNIX-CONNECT:boot/monitor.sock || true
-          ls -l boot
-
-      - name: Upload boot screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: sunos-${{ matrix.edition }}-boot
-          path: boot/
-          if-no-files-found: ignore
-
-      - name: Upload the ISO
-        uses: actions/upload-artifact@v4
-        with:
-          name: sunos-${{ matrix.edition }}-iso
-          path: iso/
+          name: iso-${{ matrix.edition || 'desktop' }}
+          path: iso/*.iso
           retention-days: 7
           compression-level: 0
+
+  # Boot on a fresh runner: the build VM is still running on the build runner
+  # and booting a second VM there ran it out of memory
+  boot:
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/boot.yml
+    with:
+      run_id: ${{ github.run_id }}

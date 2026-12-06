@@ -297,10 +297,13 @@ chroot "${uzip}" python3 -m pip install --break-system-packages translate-toolki
 # Needed for Display.app
 chroot "${uzip}" python3 -m pip install --break-system-packages pyedid
 
-# Startup chime that start-hello plays when the desktop starts. It is an original sound,
-# generated here so the repository keeps its source instead of a binary
-mkdir -p "${uzip}/usr/local/share/sounds/sunos"
-chroot "${uzip}" python3 - /usr/local/share/sounds/sunos/startup-chime.wav < "${cwd}/scripts/make-startup-chime.py"
+# Startup chime that start-hello plays when the desktop starts. The sunos overlay
+# provides it as usr/local/share/sounds/sunos/startup-chime.*; if it does not,
+# generate the fallback chime from scripts/make-startup-chime.py
+if ! ls "${uzip}"/usr/local/share/sounds/sunos/startup-chime.* >/dev/null 2>&1 ; then
+  mkdir -p "${uzip}/usr/local/share/sounds/sunos"
+  chroot "${uzip}" python3 - /usr/local/share/sounds/sunos/startup-chime.wav < "${cwd}/scripts/make-startup-chime.py"
+fi
 
 # Apple's zsh instead of the zsh package: the same version (5.9) and location
 # (/usr/local/bin/zsh), built with Apple's configure options and with Apple's
