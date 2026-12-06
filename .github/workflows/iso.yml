@@ -37,7 +37,7 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           release: "14"
-          mem: 12288
+          mem: 9216
           sync: rsync
           copyback: true
           envs: "EDITION BUILDNUMBER"
