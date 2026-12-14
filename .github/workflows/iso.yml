@@ -9,7 +9,7 @@ on:
 
 permissions:
   actions: read
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -66,6 +66,24 @@ jobs:
         env:
           EDITION: ${{ matrix.edition }}
           BUILDNUMBER: ${{ github.run_number }}
+
+      # Release assets don't count against the Actions artifact quota, which a
+      # 2.5 GB ISO fills quickly. Assets are limited to 2 GiB, so split the ISO.
+      - name: Attach the ISO to a release
+        continue-on-error: true
+        run: |
+          ed="${{ matrix.edition || 'desktop' }}"
+          tag="iso-${{ github.run_number }}-${ed}"
+          mkdir -p parts
+          for f in iso/*.iso ; do
+            sha256sum "$f" | sed "s# iso/# #" > "parts/$(basename "$f").sha256"
+            split -b 1900M -d "$f" "parts/$(basename "$f")."
+          done
+          ls -l parts
+          printf 'Reassemble: cat sunos-*.iso.?? > sunos.iso, then check it with sha256sum -c *.sha256\n' > notes.txt
+          gh release create "$tag" parts/* --repo "$GITHUB_REPOSITORY" --prerelease --title "ISO ${ed} (run ${{ github.run_number }})" --notes-file notes.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - uses: actions/upload-artifact@v4
         with:
