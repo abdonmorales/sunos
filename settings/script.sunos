@@ -129,9 +129,7 @@ unzip Dock_FreeBSD.zip
 rm -f Dock_FreeBSD.zip
 
 mv * "${uzip}/System/"
-else
-  sh -ex "${cwd}/scripts/build-hello-apps.sh"
-fi
+fi # prebuilt Dock; other architectures build these below, once the image has network
 
 # Scheduled for removal
 # Symlink menubar in place; FIXME: Remove once desktop2app does not need to restart it from there anymore
@@ -311,6 +309,12 @@ rm -rf ${uzip}/usr/local/share/xsessions/*.desktop
 cp /etc/resolv.conf ${uzip}/etc/resolv.conf
 mount_nullfs ${packages} ${uzip}/var/cache/pkg
 mount -t devfs devfs ${uzip}/dev
+
+# Without helloSystem's prebuilt desktop components (amd64 only), build them from
+# source; this needs network (resolv.conf) and /dev in the image, set up just above
+if ! prebuilt ; then
+  sh -ex "${cwd}/scripts/build-hello-apps.sh"
+fi
 
 # Needed for translations in the helloSystem/Utilities repository
 # translate-toolkit 3.14.8 is the newest release whose dependencies (cwcwidth, lxml) are all
