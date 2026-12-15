@@ -560,6 +560,10 @@ boot()
   if [ "${arch}" = "arm64" ] ; then
     # arm64 VMs and boards usually have a serial console: use it as well as the screen
     printf '%s\n' '# arm64: console on the serial port too' 'boot_multicons="YES"' 'boot_serial="YES"' >> "${cdroot}/boot/loader.conf"
+    # vt's virtio_gpu driver can't be mmap()ed, so X's scfb driver fails on it
+    # ("scfb_mmap: Invalid argument"); keep the UEFI framebuffer (efifb) instead, which
+    # QEMU and UTM provide too (ramfb). Remove this once FreeBSD has a DRM driver for virtio-gpu
+    printf '%s\n' 'hint.vtgpu.0.disabled="1"' >> "${cdroot}/boot/loader.conf"
   fi
   if [ -n "${DEBUG_BOOT}" ] ; then
     # DEBUG_BOOT=1 sh build.sh ...: show the kernel and rc messages instead of the boot splash
