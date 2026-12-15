@@ -342,13 +342,20 @@ initgfx()
     # 390 needed for Nvidia Quadro 2000, https://github.com/helloSystem/hello/discussions/241#discussioncomment-1599131
     # 340 needed for Nvidia 320M
     for ver in '' 390 340 304; do
-        # pkgfile=$(/usr/local/sbin/pkg-static -c ${uzip} rquery %n-%v.txz nvidia-driver${ver:+-$ver})
-        # Query only the FreeBSD repository, whose URL the fetch below uses; 14.3 and later
-        # also configure a FreeBSD-kmods repository, which would add a second line
-        pkgfile=$(/usr/local/sbin/pkg-static -c ${uzip} rquery -r FreeBSD %n-%v.pkg nvidia-driver${ver:+-$ver})
-        fetch -o "${cache}/" "https://pkg.freebsd.org/FreeBSD:${MAJOR}:amd64/${PKGS}/All/${pkgfile}"
+        name="nvidia-driver${ver:+-$ver}"
+        if [ -z "$(/usr/local/sbin/pkg-static -c ${uzip} rquery -U %n "${name}" 2>/dev/null)" ] ; then
+          echo "${name} is not in the repository; skipping it"
+          continue
+        fi
+        # Let pkg fetch it from whichever repository has it: FreeBSD 15 names the
+        # repositories FreeBSD-ports and FreeBSD-ports-kmods, 14 FreeBSD and FreeBSD-kmods.
+        # pkg fetch -o puts the file in the All directory below the given one
+        rm -rf "${uzip}/tmp/nvidia-fetch"
+        /usr/local/sbin/pkg-static -c ${uzip} fetch -U -y -o /tmp/nvidia-fetch "${name}"
+        pkgfile=$(find "${uzip}/tmp/nvidia-fetch" -name "${name}-[0-9]*.pkg" | head -n 1)
         mkdir -p "${uzip}/usr/local/nvidia/${ver:-latest}/"
-        tar xfC "${cache}"/${pkgfile} "${uzip}/usr/local/nvidia/${ver:-latest}/"
+        tar xfC "${pkgfile}" "${uzip}/usr/local/nvidia/${ver:-latest}/"
+        rm -rf "${uzip}/tmp/nvidia-fetch"
         ls "${uzip}/usr/local/nvidia/${ver:-latest}/+COMPACT_MANIFEST"
     done
   fi
