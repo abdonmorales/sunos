@@ -28,12 +28,20 @@ jobs:
       matrix:
         edition: [desktop, server]
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: iso-${{ matrix.edition }}
-          path: iso
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ github.token }}
+      # iso.yml attaches the ISOs to a release (split in parts), since they
+      # don't fit in the Actions artifact storage quota
+      - name: Download the ISO from its release
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.run_id }}" --jq .run_number)
+          mkdir -p iso parts
+          gh release download "iso-${n}-${{ matrix.edition }}" --repo "$GITHUB_REPOSITORY" --dir parts
+          ls -l parts
+          iso=$(ls parts/*.sha256 | sed 's#.sha256$##; s#^parts/##')
+          cat parts/"$iso".?? > "iso/$iso"
+          (cd iso && sha256sum -c ../parts/"$iso".sha256)
+          rm -rf parts
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Boot in QEMU
         run: |
@@ -66,6 +74,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: boot-${{ matrix.edition }}
           path: boot/
