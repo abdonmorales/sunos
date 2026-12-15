@@ -1,0 +1,21 @@
+name: probe
+on:
+  push:
+    branches: [probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for abi in FreeBSD:15:aarch64 FreeBSD:15:amd64; do
+            echo "##### $abi"
+            curl -fsSL -o p.pkg "https://pkg.freebsd.org/$abi/quarterly/packagesite.pkg"
+            zstd -dc p.pkg | tar -xf - packagesite.yaml
+            for n in kf5-kwindowsystem kf5-kdbusaddons kf5-baloo kf5-kglobalaccel libdbusmenu-qt5 pulseaudio-qt libqalculate qt5-quickcontrols qt5-quickcontrols2 kf5-kwayland libfm libfm-qt libqtxdg qt5-x11extras qt5-multimedia kf5-extra-cmake-modules plasma5-kwin plasma6-kwin plasma6-kwin-x11 kwin-x11 plasma5-kdecoration plasma6-kdecoration kf5-kcoreaddons kf5-kguiaddons kf5-kconfigwidgets patchelf cmake ninja qt5-qmake qt5-buildtools qt5-linguisttools qt5-testlib menu-cache lxqt-build-tools gmenudbusmenuproxy plasma5-plasma-workspace qterminal qtermwidget fuse-archive tuntox toxcore qhexedit2 ssvnc openbox; do
+              v=$(jq -r --arg n "$n" 'select(.name==$n)|.version' packagesite.yaml | head -1)
+              echo "$n ${v:--}"
+            done
+            jq -r 'select(.name|test("kwin|kdecoration"))|"\(.name) \(.version)"' packagesite.yaml | sort | head -20
+          done
