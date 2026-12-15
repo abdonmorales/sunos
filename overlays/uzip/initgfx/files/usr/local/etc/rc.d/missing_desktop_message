@@ -76,6 +76,16 @@ echo "" > /dev/console
 # Output QR code
 echo $URL | /usr/local/bin/qrencode -m 5 -t utf8i >/dev/console
 
+# Booted verbosely (boot -v, or an ISO built with DEBUG_BOOT=1): also show why X
+# did not start, so that it can be read from the screen or the serial console
+if [ "$(kenv -q boot_verbose)" = "YES" ] ; then
+  for log in /var/log/Xorg.0.log /var/log/slim.log /tmp/start-hello.log /usr/local/etc/X11/xorg.conf.d/*.conf ; do
+    [ -f "${log}" ] || continue
+    echo "===== ${log}" > /dev/console
+    tail -n 80 "${log}" > /dev/console
+  done
+fi
+
 # Reset color for the text that follows
 echo -e $COLOR_NC > /dev/console
 
