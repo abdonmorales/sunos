@@ -21,13 +21,13 @@ MENU_COMMIT=128001442d0e5a1c31ddda948e7424e7e68e064e
 DOCK_COMMIT=7a3163abaea8a58941f9e7797e4c1e69950e9eff
 
 # Needed only to build; removed again at the end unless the image already had them
-BUILD_ONLY="git-lite cmake ninja extra-cmake-modules lxqt-build-tools"
+BUILD_ONLY="git-lite cmake ninja kf6-extra-cmake-modules lxqt-build-tools"
 # Libraries and headers the components need (from their .cirrus.yml files)
 DEPS="pkgconf qt5-qmake qt5-buildtools qt5-linguisttools qt5-core qt5-gui qt5-widgets
   qt5-concurrent qt5-dbus qt5-x11extras qt5-multimedia qt5-quickcontrols qt5-quickcontrols2
   qt5-testlib kf5-kwindowsystem kf5-kdbusaddons kf5-baloo kf5-kglobalaccel kf5-kwayland
   libdbusmenu-qt5 libqalculate libfm menu-cache libqtxdg libXcomposite libXdamage libxcb
-  plasma6-kwin-x11"
+  plasma6-kwin-x11 plasma6-breeze"
 
 had=$(/usr/local/sbin/pkg-static -c "${uzip}" query %n)
 # shellcheck disable=SC2086
@@ -60,7 +60,7 @@ install -m 0755 "${uzip}${src}/launch/build/launch" "${uzip}/usr/local/sbin/xdg-
 install -m 0755 "${uzip}${src}/launch/build/launch" "${uzip}${src}/launch/build/open" "${uzip}${src}/launch/build/bundle-thumbnailer" "${uzip}/usr/local/bin/"
 
 # DSBexec
-inimage "cd ${src}/DSBexec && mkdir build && cd build && /usr/local/lib/qt5/bin/qmake .. && make -j${jobs}"
+inimage "cd ${src}/DSBexec && mkdir build && cd build && \$(ls /usr/local/lib/qt5/bin/qmake /usr/local/bin/qmake-qt5 2>/dev/null | head -n 1) .. && make -j${jobs}"
 install -m 0755 "${uzip}${src}/DSBexec/build/dsbexec" "${uzip}/usr/local/bin/"
 
 # QtPlugin: platform theme (panda), style, sounds and stylesheet
@@ -76,7 +76,12 @@ done
 mkdir -p "${uzip}/System/KWin.app"
 cat > "${uzip}/System/KWin.app/KWin" <<'KWIN'
 #!/bin/sh
-exec /usr/local/bin/kwin_x11 "$@"
+# FreeBSD's plasma6-kwin-x11; helloSystem's KWin.app bundles Plasma 5's KWin
+for k in /usr/local/bin/kwin_x11 /usr/local/bin/kwin ; do
+  [ -x "${k}" ] && exec "${k}" "$@"
+done
+echo "KWin.app: kwin_x11 not found" 1>&2
+exit 1
 KWIN
 chmod 0755 "${uzip}/System/KWin.app/KWin"
 
