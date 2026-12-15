@@ -300,9 +300,9 @@ packages()
     # resolve dependencies from the repositories?
     # The following will just fail in the case of unmet dependencies
     ### /usr/local/sbin/pkg-static -r ${uzip} add "${packages}/transient/${p}" # pkg-static add has no -y
-    # The transient packages hold only scripts and data, but are marked amd64;
-    # tell pkg to accept them for other architectures
-    env ${EMULATOR:+ABI=FreeBSD:12:amd64} /usr/local/sbin/pkg -r ${uzip} add "${packages}/transient/${p}"
+    # The transient packages hold only scripts and data, but pkg create marks them
+    # with the build host's ABI; tell pkg to accept them for other architectures
+    env ${EMULATOR:+ABI=$(/usr/local/sbin/pkg config abi)} /usr/local/sbin/pkg -r ${uzip} add "${packages}/transient/${p}"
   done <"${packages}/transient/transient-packages-list"
   
   # Manifest of installed packages ordered by size in bytes
@@ -557,6 +557,15 @@ boot()
   mkdir -p "${cdroot}"/bin/ ; cp "${uzip}"/bin/freebsd-version "${cdroot}"/bin/
   cp "${uzip}"/COPYRIGHT "${cdroot}"/
   cp -R "${cwd}/overlays/boot/" "${cdroot}"
+  if [ "${arch}" = "arm64" ] ; then
+    # arm64 VMs and boards usually have a serial console: use it as well as the screen
+    printf '%s\n' '# arm64: console on the serial port too' 'boot_multicons="YES"' 'boot_serial="YES"' >> "${cdroot}/boot/loader.conf"
+  fi
+  if [ -n "${DEBUG_BOOT}" ] ; then
+    # DEBUG_BOOT=1 sh build.sh ...: show the kernel and rc messages instead of the boot splash
+    printf '%s\n' '# DEBUG_BOOT' 'boot_mute="NO"' 'boot_verbose="YES"' >> "${cdroot}/boot/loader.conf"
+    sed -i '' -e 's|^boot_mute=.*|boot_mute="NO"|' "${cdroot}/boot/loader.mute.d/loader.conf"
+  fi
   cd "${uzip}" && tar -cf - boot | tar -xf - -C "${cdroot}"
   # Remove all modules from the ISO that is not required before the root filesystem is mounted
   # The whole directory /boot/modules is unnecessary
