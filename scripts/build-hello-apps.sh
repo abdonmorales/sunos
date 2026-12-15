@@ -40,6 +40,8 @@ fetch_src()
 {
   git clone -q "https://github.com/helloSystem/$1.git" "${uzip}${src}/$1"
   git -C "${uzip}${src}/$1" checkout -q "$2"
+  # Filer and QtPlugin take their sounds from the helloSystem/Sounds submodule
+  git -C "${uzip}${src}/$1" submodule update -q --init --recursive
 }
 fetch_src launch "${LAUNCH_COMMIT}"
 fetch_src DSBexec "${DSBEXEC_COMMIT}"
