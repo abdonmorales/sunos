@@ -3,7 +3,7 @@ stages:
   - build
 
 variables:
-  FREEBSD_MAJOR: "14"
+  FREEBSD_MAJOR: "15"
 
 shellcheck:
   stage: check
@@ -29,7 +29,7 @@ packages:
     - python3 scripts/check-packages.py packagesite.yaml "settings/packages.common-${FREEBSD_MAJOR}" settings/packages.sunos settings/packages.sunos.server
 
 # Building the ISO needs a FreeBSD host with root access, which GitLab.com
-# does not provide; register a FreeBSD 14 runner tagged 'freebsd' to use this.
+# does not provide; register a FreeBSD 15 runner tagged 'freebsd' to use this.
 # GitLab.com limits artifacts to 1 GB by default, so a larger ISO needs a higher
 # limit (self-managed GitLab) or uploading elsewhere, e.g. the package registry
 iso:

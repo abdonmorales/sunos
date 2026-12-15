@@ -20,7 +20,7 @@ export VER MAJOR
 # FreeBSD 12 and 13 are end-of-life; their release files and package
 # repositories have been removed from the FreeBSD mirrors
 if [ "${MAJOR}" -lt 14 ] ; then
-  echo "FreeBSD ${version} is end-of-life and can no longer be used to build; please build on FreeBSD 14" 1>&2
+  echo "FreeBSD ${version} is end-of-life and can no longer be used to build; please build on FreeBSD 15 (or 14)" 1>&2
   exit 1
 fi
 

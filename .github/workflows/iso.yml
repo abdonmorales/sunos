@@ -4,16 +4,41 @@ name: ISO build and boot test
 
 on:
   push:
-    branches: [experimental]
+    branches: [experimental, freebsd-15]
   workflow_dispatch:
+
+env:
+  # vmactions/freebsd-vm picks the newest release that starts with this
+  FREEBSD_RELEASE: "15"
+  FREEBSD_MAJOR: "15"
 
 permissions:
   actions: read
   contents: write
 
 jobs:
+  # Check the package lists against the FreeBSD package repository first,
+  # which takes seconds instead of the hour a build takes to reach the same error
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Check package lists
+        run: |
+          curl -fsSL -o packagesite.pkg "https://pkg.freebsd.org/FreeBSD:${FREEBSD_MAJOR}:amd64/quarterly/packagesite.pkg"
+          zstd -dc packagesite.pkg | tar -xf - packagesite.yaml
+          python3 scripts/check-packages.py packagesite.yaml "settings/packages.common-${FREEBSD_MAJOR}" settings/packages.sunos settings/packages.sunos.server
+
   build:
     name: Build ${{ matrix.edition || 'desktop' }}
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -43,7 +68,7 @@ jobs:
       - name: Build in FreeBSD 14
         uses: vmactions/freebsd-vm@v1
         with:
-          release: "14"
+          release: ${{ env.FREEBSD_RELEASE }}
           mem: 9216
           data-dir: /mnt/vm
           cache-dir: /mnt/vmcache

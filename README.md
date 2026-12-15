@@ -15,7 +15,7 @@ The new release is now avaliable to download on [Github](https://github.com/mora
 
 The build host needs `git`, `zip`, `wget` and `unzip` (`sudo pkg install -y git zip wget unzip`), and building the server edition unpacks the FreeBSD source tree, so leave about 30 GB free.
 
-The ISO is built for the FreeBSD release of the machine it is built on, so build on a supported FreeBSD 14 release (14.4 or later):
+The ISO is built for the FreeBSD release of the machine it is built on, so build on a supported FreeBSD 15 release (15.1 or later). FreeBSD 14.4 and later still work, but FreeBSD 14.5 support ends on June 30, 2027:
 
 ```
 sudo sh build.sh sunos
