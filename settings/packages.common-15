@@ -12,26 +12,26 @@ xf86-input-evdev
 xf86-input-keyboard
 xf86-input-libinput
 xf86-input-mouse
-xf86-input-vmmouse
+xf86-input-vmmouse # !arm64
 xf86-video-ati
-xf86-video-intel
+xf86-video-intel # !arm64
 xf86-video-scfb
 xf86-video-vesa
-xf86-video-vmware
+xf86-video-vmware # !arm64
 xf86-video-qxl # !i386
 gpu-firmware-kmod
 # drm-kmod picks the DRM driver version that matches the FreeBSD release
-drm-kmod
+drm-kmod # !arm64
 # drm-legacy-kmod # Does not exist in 13. FIXME: What happens to the devices that need it?
-libva-intel-driver
+libva-intel-driver # !arm64
 nvidia-driver # !i386 # Is now handled in build.sh initgfx()
 mesa-libs
 mesa-dri
 gpu-firmware-kmod
 open-vm-tools
 # Posibly needed for VirtualBox guest integration?
-virtualbox-ose-kmod
-virtualbox-ose-additions
+virtualbox-ose-kmod # !arm64
+virtualbox-ose-additions # !arm64
 xauth
 xinit
 setxkbmap

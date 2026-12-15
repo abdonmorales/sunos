@@ -6,6 +6,10 @@ set -e
 # Be verbose
 set -x
 
+# helloSystem publishes its desktop components (KWin, Filer, Menu, Dock, ...) as
+# amd64 binaries only; other architectures build them from source instead
+prebuilt() { [ "${arch}" = "amd64" ] ; }
+
 # Allow all users to write extended attributes; setuid
 chmod +s "${uzip}/usr/sbin/setextattr"
 
@@ -54,6 +58,7 @@ rm macOSBigSur.tar.gz
 # Icon
 wget "https://raw.githubusercontent.com/helloSystem/hello/master/branding/computer-hello.png" -O "${uzip}"/usr/local/share/icons/elementary-xfce/devices/128/computer-hello.png
 
+if prebuilt ; then
 # KWin
 if [ "${MAJOR}" = "13" ] ; then
   wget -q "https://github.com/helloSystem/KWin/releases/download/main-13.1/KWin.app.zip"
@@ -114,13 +119,19 @@ ln -s usr/bin/Menu Menu.app/Menu
 wget -q https://github.com/helloSystem/ISO/releases/download/assets/gmenudbusmenuproxy
 chmod +x gmenudbusmenuproxy
 mv gmenudbusmenuproxy "${uzip}/usr/local/bin/"
+fi # prebuilt KWin ... gmenudbusmenuproxy
+
 
 # Dock
+if prebuilt ; then
 wget -q https://github.com/helloSystem/Dock/releases/download/continuous/Dock_FreeBSD.zip
 unzip Dock_FreeBSD.zip
 rm -f Dock_FreeBSD.zip
 
 mv * "${uzip}/System/"
+else
+  sh -ex "${cwd}/scripts/build-hello-apps.sh"
+fi
 
 # Scheduled for removal
 # Symlink menubar in place; FIXME: Remove once desktop2app does not need to restart it from there anymore
@@ -158,10 +169,13 @@ unzip "Tasmota.Device.Manager.app.zip"
 mv "Tasmota Device Manager.app" "${uzip}/Applications/Utilities"
 rm -f "Tasmota.Device.Manager.app.zip"
 
+if prebuilt ; then
 # Required for Remote Assistance.app
 wget -c -q https://github.com/gjedeer/tuntox/releases/download/0.0.9/tuntox-freebsd-x64 -O tuntox
 chmod +x tuntox
 mv tuntox "${uzip}/usr/local/bin/"
+fi # prebuilt tuntox
+
 
 # BuildNotify.app: Notifications about continuous build server status
 wget -q https://github.com/anaynayak/buildnotify/archive/2.0.0.zip
@@ -203,11 +217,14 @@ mv Lector.app "${uzip}"/Applications
 # mv qtpad/ "Sticky Notes.app"
 # mv "Sticky Notes.app" "${uzip}"/Applications/Utilities
 
+if prebuilt ; then
 # QHexEdit
 wget -q https://github.com/helloSystem/QHexEdit/releases/download/continuous/QHexEdit_FreeBSD.zip
 unzip QHexEdit_FreeBSD.zip
 mv QHexEdit.app "${uzip}/Applications/Developer/"
 rm -f QHexEdit_FreeBSD.zip
+fi # prebuilt QHexEdit
+
 
 # URW fonts including Nimbus Sans
 wget -c -q https://github.com/ArtifexSoftware/urw-base35-fonts/archive/20200910.zip
@@ -264,16 +281,22 @@ chmod g+w "${uzip}/Applications/Utilities"
 # chroot "${uzip}" /usr/local/bin/desktop2app /usr/local/share/applications/org.kde.systemmonitor.desktop /Applications/Utilities/ # TODO: Find lighter replacement
 # chroot "${uzip}" /usr/local/bin/desktop2app /usr/local/share/applications/qterminal.desktop /Applications/Utilities/
 # For now, we are using a patched version of QTerminal that includes https://github.com/lxqt/qtermwidget/pull/418
+if prebuilt ; then
 wget -c -q "https://github.com/helloSystem/ISO/releases/download/assets/QTerminal_FreeBSD.zip"
 unzip QTerminal_FreeBSD.zip
 mv "QTerminal.app" "${uzip}/Applications/Utilities/"
 rm QTerminal_FreeBSD.zip
+fi # prebuilt QTerminal
+
 
 # Needed for /usr/local/bin/mountarchive
 # The release asset is now the bare binary rather than a zip
+if prebuilt ; then
 wget -c -q "https://github.com/helloSystem/ISO/releases/download/assets/fuse-archive"
 chmod +x fuse-archive
 mv fuse-archive "${uzip}/usr/local/bin/"
+fi # prebuilt fuse-archive
+
 
 # cp "${uzip}"/usr/local/share/applications/usr_local_lib_qt5_bin_assistant.desktop "${uzip}"/tmp/documentation.desktop
 # sed -i -e 's|^GenericName=.*|GenericName=Documentation|g' "${uzip}"/tmp/documentation.desktop
@@ -356,11 +379,12 @@ rm -rf "${uzip}/tmp/zsh-i.log" "${uzip}/tmp/zsh-home"
 # prints them. It is built inside the image, with its compiler, against the kernel
 # sources of the release it ships (src.txz is kept with base.txz and kernel.txz, so
 # that all three are from the same build), and loaded at boot.
-# The image's compiler only builds for the host's architecture
+# The image's compiler only builds for the image's own architecture, so building
+# for another one works only through the emulator that build.sh sets up
 AFSD_COMMIT="91d1847b1b119c211a6481f30d5e0a70d23af57f"
-if [ "${arch}" = "$(uname -p)" ] ; then
+if [ "${arch}" = "$(uname -m)" ] || [ -n "${EMULATOR}" ] ; then
   if [ ! -f "${base}/src.txz" ] ; then
-    fetch -q -o "${base}/src.txz.part" "https://download.freebsd.org/ftp/${FTPDIRECTORY}/${arch}/${version}/src.txz"
+    fetch -q -o "${base}/src.txz.part" "https://download.freebsd.org/ftp/${FTPDIRECTORY}/${ftparch}/${version}/src.txz"
     mv "${base}/src.txz.part" "${base}/src.txz"
   fi
   rm -rf "${uzip}/tmp/afsd" "${uzip}/tmp/afsd-src"
@@ -374,7 +398,7 @@ if [ "${arch}" = "$(uname -p)" ] ; then
   rm -rf "${uzip}/tmp/afsd" "${uzip}/tmp/afsd-src"
   chroot "${uzip}" sysrc -f /etc/rc.conf.local kld_list+=geom_applefs
 else
-  echo "Not building AppleFileSystemDriver: building ${arch} on $(uname -p)"
+  echo "Not building AppleFileSystemDriver: building ${arch} on $(uname -m) without an emulator"
 fi
 
 if [ "${EDITION}" = "server" ] ; then
@@ -441,7 +465,10 @@ chmod 1777 ${uzip}/media
 # Workaround for disappeared ssvnc package
 # Mirrored from http://pkg.freebsd.org/FreeBSD:13:amd64/release_0/All/ssvnc-1.0.29_4.txz
 # This works only if all dependency pkgs have been added beforehand
+if prebuilt ; then
 IGNORE_OSVERSION=yes /usr/local/sbin/pkg-static -c "${uzip}" add "https://github.com/helloSystem/ISO/releases/download/assets/ssvnc-1.0.29_4.txz" || true
+fi # prebuilt ssvnc
+
 
 # Remove pkg (it will be bootstrapped if needed)
 # chroot "${uzip}" sudo pkg remove -y -f pkg # Breaks furybsd-init-helper
@@ -598,9 +625,12 @@ chroot ${uzip} sh -c 'for FILE in $(pkg list liberation-fonts-ttf) ; do rm $FILE
 # Required for runappimage
 # FIXME: Replace by something written in Python that does not need to be compiled
 # and hence is cross-platform
+if prebuilt ; then
 wget -c -q "https://github.com/helloSystem/elfsize/releases/download/0/elfsize"
 chmod +x elfsize
 mv elfsize "${uzip}/usr/local/bin/"
+fi # prebuilt elfsize
+
 
 # Add /Users symkink
 ( cd "${uzip}" ; ln -s home Users )
@@ -621,12 +651,15 @@ fi
 
 # Library needed to display symbols for keyboard shortcuts
 # https://github.com/helloSystem/hello/issues/46
+if prebuilt ; then
 wget -c -q "https://github.com/helloSystem/QKeySequenceOverride/releases/download/continuous/libQKeySequenceOverride.so.1.0.0"
 mv libQKeySequenceOverride.so.1.0.0 "${uzip}/usr/local/lib/"
+fi # prebuilt QKeySequenceOverride
+
 
 # 'pause' command that does nothing, but never exits
 # Needed for /usr/local/bin/start-hello
-cat > /tmp/pause.c <<\EOF
+cat > "${uzip}/tmp/pause.c" <<\EOF
 #define _POSIX_SOURCE
 #include <unistd.h>
 
@@ -634,9 +667,9 @@ int main() {
     pause();
 }
 EOF
-clang /tmp/pause.c -o /tmp/pause
-strip /tmp/pause 
-mv /tmp/pause "${uzip}/usr/local/bin/"
+# Built with the image's compiler, so that it matches the image's architecture
+chroot "${uzip}" sh -c 'cc /tmp/pause.c -o /usr/local/bin/pause && strip /usr/local/bin/pause'
+rm "${uzip}/tmp/pause.c"
 
 # FIXME: Desperate attempt at reducing image size
 rm -rf "${uzip}"/usr/local/share/icons/breeze*

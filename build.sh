@@ -53,6 +53,21 @@ livecd="${workdir}/furybsd"
 if [ -z "${arch}" ] ; then
   arch=amd64
 fi
+# FreeBSD's download server keeps arm64 releases in arm64/aarch64
+case "${arch}" in
+  arm64) ftparch="arm64/aarch64" ;;
+  *) ftparch="${arch}" ;;
+esac
+# Building for another architecture runs the image's binaries through qemu-user-static
+# (see emulator() below), the same way poudriere builds packages for other architectures
+EMULATOR=""
+if [ "${arch}" != "$(uname -m)" ] ; then
+  case "${arch}" in
+    arm64) EMULATOR="qemu-aarch64-static" ;;
+    *) echo "Building ${arch} on $(uname -m) is not supported" 1>&2 ; exit 1 ;;
+  esac
+fi
+export ftparch EMULATOR
 # settings/script.${desktop} downloads the matching sources for kernel modules
 export arch version FTPDIRECTORY
 cache="${livecd}/${arch}/cache"
@@ -180,17 +195,42 @@ base()
   # TODO: Signature checking
   if [ ! -f "${base}/base.txz" ] ; then 
     cd ${base}
-    fetch https://download.freebsd.org/ftp/${FTPDIRECTORY}/${arch}/${version}/base.txz
+    fetch https://download.freebsd.org/ftp/${FTPDIRECTORY}/${ftparch}/${version}/base.txz
   fi
   
   if [ ! -f "${base}/kernel.txz" ] ; then
     cd ${base}
-    fetch https://download.freebsd.org/ftp/${FTPDIRECTORY}/${arch}/${version}/kernel.txz
+    fetch https://download.freebsd.org/ftp/${FTPDIRECTORY}/${ftparch}/${version}/kernel.txz
   fi
   cd ${base}
   tar -zxvf base.txz -C ${uzip}
   tar -zxvf kernel.txz -C ${uzip}
   touch ${uzip}/etc/fstab
+  emulator
+}
+
+# When building for another architecture, let the kernel run the image's binaries
+# through qemu-user-static. The emulator has to be inside the chroot too, at the
+# same path; noemulator() removes it again before the image is made
+emulator()
+{
+  [ -n "${EMULATOR}" ] || return 0
+  if [ ! -x "/usr/local/bin/${EMULATOR}" ] ; then
+    env ASSUME_ALWAYS_YES=yes pkg install -y qemu-user-static
+  fi
+  if ! binmiscctl lookup "${arch}" >/dev/null 2>&1 && ! binmiscctl list | grep -q "${EMULATOR}" ; then
+    service qemu_user_static onestart
+  fi
+  binmiscctl list
+  mkdir -p "${uzip}/usr/local/bin"
+  cp "/usr/local/bin/${EMULATOR}" "${uzip}/usr/local/bin/"
+  chroot "${uzip}" /bin/sh -c 'echo "Running $(uname -p) binaries in the image"; file /bin/sh'
+}
+
+noemulator()
+{
+  [ -n "${EMULATOR}" ] || return 0
+  rm -f "${uzip}/usr/local/bin/${EMULATOR}"
 }
 
 pkg_add_from_url()
@@ -224,11 +264,12 @@ packages()
   mount -t devfs devfs ${uzip}/dev
   # FIXME: In the following line, the hardcoded "i386" needs to be replaced by "${arch}" - how?
   for p in common-${MAJOR} ${desktop} ${EDITION:+${desktop}.${EDITION}}; do
-    sed '/^#/d;/\!i386/d;/^cirrus:/d;/^https:/d;/^optional:/d' "${cwd}/settings/packages.$p" | \
+    # Lines marked '!<arch>' are left out on that architecture
+    sed "/^#/d;/\!i386/d;/\!${arch}/d;/^cirrus:/d;/^https:/d;/^optional:/d;s/[[:space:]]*#.*//" "${cwd}/settings/packages.$p" | \
       xargs /usr/local/sbin/pkg-static -c "${uzip}" install -y
     # Install packages beginning with 'optional:' if the repository has them: FreeBSD's
     # package builders sometimes skip a package for a while, and the build should not fail
-    for name in $(sed -ne 's,^optional:,,p' "${cwd}/settings/packages.$p"); do
+    for name in $(sed -n -e "/\!${arch}/d" -e 's,^optional:,,p' "${cwd}/settings/packages.$p" | cut -d '#' -f 1); do
       if [ -n "$(/usr/local/sbin/pkg-static -c "${uzip}" rquery -U %n "${name}" 2>/dev/null)" ] ; then
         /usr/local/sbin/pkg-static -c "${uzip}" install -y "${name}"
       else
@@ -241,13 +282,15 @@ packages()
     for url in $(sed -ne "s,^cirrus:,https://api.cirrus-ci.com/v1/artifact/,;s,%%ARCH%%,$arch,;s,%%VER%%,$VER,p" "${cwd}/settings/packages.$p"); do
         pkg_add_from_url "$url" furybsd-cirrus
     done
-    # Install packages beginning with 'https:'
+    # Install packages beginning with 'https:'; these are amd64 kernel modules
     mkdir -p ${uzip}${pkg_cachedir}/furybsd-https
-    for url in $(grep -e '^https' "${cwd}/settings/packages.$p"); do
-      # First, try installing this using the real major version, then try to install package built for major version 12
-      # (pkg 2 only accepts the ABI spelled "FreeBSD:<major>:<arch>")
-      pkg_add_from_url "$url" furybsd-https || pkg_add_from_url "$url" furybsd-https "FreeBSD:12:$arch"
-    done
+    if [ "${arch}" = "amd64" ] ; then
+      for url in $(grep -e '^https' "${cwd}/settings/packages.$p"); do
+        # First, try installing this using the real major version, then try to install package built for major version 12
+        # (pkg 2 only accepts the ABI spelled "FreeBSD:<major>:<arch>")
+        pkg_add_from_url "$url" furybsd-https || pkg_add_from_url "$url" furybsd-https "FreeBSD:12:$arch"
+      done
+    fi
   done
   # Install the packages we have generated in pkg() that are listed in transient-packages-list
   ls -lh "${packages}/transient/"
@@ -257,7 +300,9 @@ packages()
     # resolve dependencies from the repositories?
     # The following will just fail in the case of unmet dependencies
     ### /usr/local/sbin/pkg-static -r ${uzip} add "${packages}/transient/${p}" # pkg-static add has no -y
-    /usr/local/sbin/pkg -r ${uzip} add "${packages}/transient/${p}"
+    # The transient packages hold only scripts and data, but are marked amd64;
+    # tell pkg to accept them for other architectures
+    env ${EMULATOR:+ABI=FreeBSD:12:amd64} /usr/local/sbin/pkg -r ${uzip} add "${packages}/transient/${p}"
   done <"${packages}/transient/transient-packages-list"
   
   # Manifest of installed packages ordered by size in bytes
@@ -338,7 +383,8 @@ pkg()
 initgfx()
 {
   /usr/local/sbin/pkg-static -c ${uzip} update # Needed if we are shipping additional repos 
-  if [ "${arch}" != "i386" ] ; then
+  # The Nvidia drivers are only packaged for amd64
+  if [ "${arch}" = "amd64" ] ; then
     # 390 needed for Nvidia Quadro 2000, https://github.com/helloSystem/hello/discussions/241#discussioncomment-1599131
     # 340 needed for Nvidia 320M
     for ver in '' 390 340 304; do
@@ -604,6 +650,7 @@ rc
 user
 dm
 script
+noemulator
 tag
 developer
 uzip

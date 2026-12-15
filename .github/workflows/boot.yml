@@ -8,11 +8,17 @@ on:
       run_id:
         type: string
         required: true
+      targets:
+        type: string
+        default: '[{"edition":"desktop","arch":"amd64"},{"edition":"server","arch":"amd64"}]'
   workflow_dispatch:
     inputs:
       run_id:
         description: "ID of the iso.yml run whose ISOs to boot"
         required: true
+      targets:
+        description: "JSON list of {edition, arch} to boot"
+        default: '[{"edition":"desktop","arch":"amd64"},{"edition":"server","arch":"amd64"}]'
 
 permissions:
   actions: read
@@ -20,13 +26,14 @@ permissions:
 
 jobs:
   boot:
-    name: Boot ${{ matrix.edition }}
+    name: Boot ${{ matrix.edition }} ${{ matrix.arch }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # arm64 runs without KVM (emulated), which takes far longer to boot
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        edition: [desktop, server]
+        include: ${{ fromJSON(inputs.targets) }}
     steps:
       # iso.yml attaches the ISOs to a release (split in parts), since they
       # don't fit in the Actions artifact storage quota
@@ -34,7 +41,7 @@ jobs:
         run: |
           n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.run_id }}" --jq .run_number)
           mkdir -p iso parts
-          gh release download "iso-${n}-${{ matrix.edition }}" --repo "$GITHUB_REPOSITORY" --dir parts
+          gh release download "iso-${n}-${{ matrix.edition }}${{ matrix.arch != 'amd64' && format('-{0}', matrix.arch) || '' }}" --repo "$GITHUB_REPOSITORY" --dir parts
           ls -l parts
           iso=$(ls parts/*.sha256 | sed 's#.sha256$##; s#^parts/##')
           cat parts/"$iso".?? > "iso/$iso"
@@ -46,21 +53,37 @@ jobs:
       - name: Boot in QEMU
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 imagemagick socat >/dev/null
-          sudo chmod 666 /dev/kvm
           ISO=$(ls iso/*.iso | head -1)
           ls -l "$ISO"
           mkdir -p boot
-          qemu-system-x86_64 -enable-kvm -m 6144 -smp 2 -cpu host \
-            -cdrom "$ISO" -boot d -vga std -display none \
-            -serial file:boot/serial.log \
-            -monitor unix:boot/monitor.sock,server,nowait &
+          if [ "${{ matrix.arch }}" = "arm64" ] ; then
+            # No KVM for arm64 on an x86 runner: emulate, with UEFI firmware and a
+            # ramfb framebuffer, like UTM on a Mac with Apple silicon
+            sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64 imagemagick socat >/dev/null
+            cp /usr/share/AAVMF/AAVMF_CODE.fd boot-code.fd
+            qemu-system-aarch64 -machine virt -cpu max -accel tcg,thread=multi -m 4096 -smp 4 \
+              -drive if=pflash,format=raw,readonly=on,file=boot-code.fd \
+              -device ramfb -device qemu-xhci -device usb-kbd -device usb-tablet \
+              -drive if=none,id=cd,format=raw,media=cdrom,readonly=on,file="$ISO" \
+              -device virtio-scsi-pci -device scsi-cd,drive=cd \
+              -display none -serial file:boot/serial.log \
+              -monitor unix:boot/monitor.sock,server,nowait &
+            times="15 30 60 120 180 300 420 600 900 1200 1500 1800 2400"
+          else
+            sudo apt-get install -y -q qemu-system-x86 imagemagick socat >/dev/null
+            sudo chmod 666 /dev/kvm
+            qemu-system-x86_64 -enable-kvm -m 6144 -smp 2 -cpu host \
+              -cdrom "$ISO" -boot d -vga std -display none \
+              -serial file:boot/serial.log \
+              -monitor unix:boot/monitor.sock,server,nowait &
+            times="5 10 15 20 30 45 60 90 120 180 300 420 600"
+          fi
           QPID=$!
           prev=0
-          for t in 5 10 15 20 30 45 60 90 120 180 300 420 600; do
+          for t in $times; do
             sleep $(( t - prev )); prev=$t
             kill -0 $QPID 2>/dev/null || { echo "QEMU exited early"; break; }
-            echo "screendump boot/screen-$(printf %03d $t)s.ppm" | socat - UNIX-CONNECT:boot/monitor.sock >/dev/null || true
+            echo "screendump boot/screen-$(printf %04d $t)s.ppm" | socat - UNIX-CONNECT:boot/monitor.sock >/dev/null || true
           done
           kill $QPID || true
           sleep 2
@@ -76,6 +99,6 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: boot-${{ matrix.edition }}
+          name: boot-${{ matrix.edition }}-${{ matrix.arch }}
           path: boot/
           retention-days: 14

@@ -4,7 +4,7 @@ name: ISO build and boot test
 
 on:
   push:
-    branches: [experimental, freebsd-15]
+    branches: [experimental, freebsd-15, arm64]
   workflow_dispatch:
 
 env:
@@ -32,19 +32,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Check package lists
         run: |
-          curl -fsSL -o packagesite.pkg "https://pkg.freebsd.org/FreeBSD:${FREEBSD_MAJOR}:amd64/quarterly/packagesite.pkg"
-          zstd -dc packagesite.pkg | tar -xf - packagesite.yaml
-          python3 scripts/check-packages.py packagesite.yaml "settings/packages.common-${FREEBSD_MAJOR}" settings/packages.sunos settings/packages.sunos.server
+          for a in amd64:amd64 arm64:aarch64 ; do
+            echo "== ${a%%:*}"
+            curl -fsSL -o packagesite.pkg "https://pkg.freebsd.org/FreeBSD:${FREEBSD_MAJOR}:${a##*:}/quarterly/packagesite.pkg"
+            zstd -dc packagesite.pkg | tar -xf - packagesite.yaml
+            python3 scripts/check-packages.py --arch "${a%%:*}" packagesite.yaml "settings/packages.common-${FREEBSD_MAJOR}" settings/packages.sunos settings/packages.sunos.server
+          done
 
   build:
-    name: Build ${{ matrix.edition || 'desktop' }}
+    name: Build ${{ matrix.edition || 'desktop' }} ${{ matrix.arch }}
     needs: packages
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
-        edition: ["", "server"]
+        # arm64 is built in the amd64 VM, running the image's arm64 binaries
+        # through qemu-user-static, which makes that build several times slower
+        include:
+          - { edition: "", arch: arm64 }
     steps:
       # actions/checkout can't fetch from SHA-256 repositories, so fetch with git directly
       - name: Check out
@@ -74,7 +80,7 @@ jobs:
           cache-dir: /mnt/vmcache
           sync: rsync
           copyback: true
-          envs: "EDITION BUILDNUMBER"
+          envs: "EDITION BUILDNUMBER arch"
           prepare: |
             pkg install -y git zip wget unzip
           run: |
@@ -91,13 +97,14 @@ jobs:
         env:
           EDITION: ${{ matrix.edition }}
           BUILDNUMBER: ${{ github.run_number }}
+          arch: ${{ matrix.arch }}
 
       # Release assets don't count against the Actions artifact quota, which a
       # 2.5 GB ISO fills quickly. Assets are limited to 2 GiB, so split the ISO.
       - name: Attach the ISO to a release
         run: |
           ed="${{ matrix.edition || 'desktop' }}"
-          tag="iso-${{ github.run_number }}-${ed}"
+          tag="iso-${{ github.run_number }}-${ed}${{ matrix.arch != 'amd64' && format('-{0}', matrix.arch) || '' }}"
           mkdir -p parts
           for f in iso/*.iso ; do
             sha256sum "$f" | sed "s# iso/# #" > "parts/$(basename "$f").sha256"
@@ -117,3 +124,4 @@ jobs:
     uses: ./.github/workflows/boot.yml
     with:
       run_id: ${{ github.run_id }}
+      targets: '[{"edition":"desktop","arch":"arm64"}]' 
