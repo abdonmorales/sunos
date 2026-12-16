@@ -227,6 +227,15 @@ emulator()
   chroot "${uzip}" /bin/sh -c 'echo "Running $(uname -p) binaries in the image"; file /bin/sh'
 }
 
+# DEBUG_BOOT=1 sh build.sh ...: let root log in over SSH without a password, so that
+# a test VM can be inspected while it runs (never for images that are handed out)
+debugboot()
+{
+  [ -n "${DEBUG_BOOT}" ] || return 0
+  chroot "${uzip}" sysrc -f /etc/rc.conf.local sshd_enable=YES
+  printf '%s\n' '# DEBUG_BOOT' 'PermitRootLogin yes' 'PermitEmptyPasswords yes' 'UsePAM no' >> "${uzip}/etc/ssh/sshd_config"
+}
+
 noemulator()
 {
   [ -n "${EMULATOR}" ] || return 0
@@ -664,6 +673,7 @@ user
 dm
 script
 noemulator
+debugboot
 tag
 developer
 uzip
