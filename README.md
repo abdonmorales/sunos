@@ -1,3 +1,8 @@
+> **SunOS is discontinued (December 2026).** It is no longer developed or
+> updated, and this repository is archived. Its startup chime, server services
+> (including a Linux port of ChatServer) and Apple disk support moved to
+> [VoltOS](https://github.com/abdonmorales/voltOS).
+
 # Morales Research Sun operating system (Public Beta) Live ISO builder 
 # v6.1
 
