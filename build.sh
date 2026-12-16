@@ -232,8 +232,15 @@ emulator()
 debugboot()
 {
   [ -n "${DEBUG_BOOT}" ] || return 0
+  # Test VMs only: let the person debugging log in as root with their own key,
+  # passed as DEBUG_SSH_KEY (one public key line). No password logins.
+  [ -n "${DEBUG_SSH_KEY}" ] || return 0
   chroot "${uzip}" sysrc -f /etc/rc.conf.local sshd_enable=YES
-  printf '%s\n' '# DEBUG_BOOT' 'PermitRootLogin yes' 'PermitEmptyPasswords yes' 'UsePAM no' >> "${uzip}/etc/ssh/sshd_config"
+  mkdir -p "${uzip}/root/.ssh"
+  chmod 700 "${uzip}/root/.ssh"
+  printf '%s\n' "${DEBUG_SSH_KEY}" > "${uzip}/root/.ssh/authorized_keys"
+  chmod 600 "${uzip}/root/.ssh/authorized_keys"
+  printf '%s\n' '# DEBUG_BOOT' 'PermitRootLogin prohibit-password' >> "${uzip}/etc/ssh/sshd_config"
 }
 
 noemulator()
