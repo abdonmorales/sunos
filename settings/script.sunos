@@ -399,6 +399,18 @@ if [ "${arch}" = "$(uname -m)" ] || [ -n "${EMULATOR}" ] ; then
   chroot "${uzip}" make -C /tmp/afsd/freebsd SYSDIR=/tmp/afsd-src/usr/src/sys
   install -m 0555 "${uzip}/tmp/afsd/freebsd/kmod/geom_applefs.ko" "${uzip}/boot/modules/"
   install -m 0555 "${uzip}/tmp/afsd/freebsd/applefsid/applefsid" "${uzip}/usr/local/sbin/"
+  # arm64 runs in virtual machines (QEMU, Apple's Virtualization.framework),
+  # whose virtio-gpu display goes up to any size, while the EFI framebuffer
+  # (ramfb) stops at 1024x768. FreeBSD's own virtio-gpu console driver can't be
+  # used by X, so SunOS builds vtgpufb (sources/vtgpufb), which can
+  if [ "${arch}" = "arm64" ] ; then
+    rm -rf "${uzip}/tmp/vtgpufb"
+    cp -R "${cwd}/sources/vtgpufb" "${uzip}/tmp/vtgpufb"
+    chroot "${uzip}" make -C /tmp/vtgpufb SYSDIR=/tmp/afsd-src/usr/src/sys
+    install -m 0555 "${uzip}/tmp/vtgpufb/vtgpufb.ko" "${uzip}/boot/modules/"
+    rm -rf "${uzip}/tmp/vtgpufb"
+    chroot "${uzip}" sysrc -f /etc/rc.conf.local kld_list+=vtgpufb
+  fi
   rm -rf "${uzip}/tmp/afsd" "${uzip}/tmp/afsd-src"
   chroot "${uzip}" sysrc -f /etc/rc.conf.local kld_list+=geom_applefs
 else

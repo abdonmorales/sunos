@@ -225,11 +225,20 @@ vertical_inches=$(units -q -t  ${vertical_cm}" cm" inches | cut -d "." -f 1)
 # echo "${vertical_inches}"
 vertical_pixels=$(cat /var/log/Xorg.0.log | grep "using initial mode" | cut -d x -f 2 | cut -d " " -f 1 | xargs | tail -n 1)
 # echo "${vertical_pixels}"
-dpi=$(expr "${vertical_pixels}" / "${vertical_inches}")
+dpi=$(expr "${vertical_pixels}" / "${vertical_inches}" 2>/dev/null)
 # echo "${dpi}"
+# Framebuffer drivers (scfb) know neither the mode line nor the screen's size in cm,
+# only "Virtual size is WIDTHxHEIGHT": there, take 1440 lines or more as HiDPI
+# (virtual machines on Retina Macs)
+if [ -z "${vertical_pixels}" ] ; then
+  vertical_pixels=$(grep -o "Virtual size is [0-9]*x[0-9]*" /var/log/Xorg.0.log | tail -n 1 | cut -d x -f 2)
+fi
 # On some systems, vertical_cm and/or vertical_pixels may not be there; in this case do not assume HiDPI
-if [ "${dpi}" -gt 160 ] && [ ! -z "${vertical_cm}" ] && [ ! -z "${vertical_pixels}" ] ; then
+if [ -n "${dpi}" ] && [ "${dpi}" -gt 160 ] && [ ! -z "${vertical_cm}" ] && [ ! -z "${vertical_pixels}" ] ; then
   echo "Assuming HiDPI"
+  HIDPI="YES"
+elif [ -z "${vertical_cm}" ] && [ -n "${vertical_pixels}" ] && [ "${vertical_pixels}" -ge 1440 ] ; then
+  echo "Assuming HiDPI (${vertical_pixels} lines, screen size unknown)"
   HIDPI="YES"
 else
   echo "Not assuming HiDPI"
