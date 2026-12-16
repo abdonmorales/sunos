@@ -67,9 +67,14 @@ install -m 0755 "${uzip}${src}/launch/build/launch" "${uzip}${src}/launch/build/
 inimage "cd ${src}/DSBexec && mkdir build && cd build && \$(ls /usr/local/lib/qt5/bin/qmake /usr/local/bin/qmake-qt5 2>/dev/null | head -n 1) .. && make -j${jobs}"
 install -m 0755 "${uzip}${src}/DSBexec/build/dsbexec" "${uzip}/usr/local/bin/"
 
-# QKeySequenceOverride: start-hello preloads it so that menus show keyboard shortcut symbols
-inimage "cd ${src}/QKeySequenceOverride && \$(ls /usr/local/lib/qt5/bin/qmake /usr/local/bin/qmake-qt5 2>/dev/null | head -n 1) override.pro && make -j${jobs}"
-install -m 0644 "${uzip}${src}/QKeySequenceOverride/libQKeySequenceOverride.so.1.0.0" "${uzip}/usr/local/lib/"
+# QKeySequenceOverride: start-hello preloads it so that menus show keyboard shortcut
+# symbols. Its current source is written for Qt 6 and doesn't build against Qt 5 yet;
+# start-hello runs without it (menus then show "Ctrl+" instead of the symbols)
+if inimage "cd ${src}/QKeySequenceOverride && \$(ls /usr/local/lib/qt5/bin/qmake /usr/local/bin/qmake-qt5 2>/dev/null | head -n 1) override.pro && make -j${jobs}" ; then
+  install -m 0644 "${uzip}${src}/QKeySequenceOverride/libQKeySequenceOverride.so.1.0.0" "${uzip}/usr/local/lib/"
+else
+  echo "build-hello-apps.sh: QKeySequenceOverride did not build; leaving it out" 1>&2
+fi
 
 # QtPlugin: platform theme (panda), style, sounds and stylesheet
 inimage "cd ${src}/QtPlugin && mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local && make -j${jobs} && make install"
