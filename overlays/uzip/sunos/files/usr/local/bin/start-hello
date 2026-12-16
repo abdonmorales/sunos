@@ -293,7 +293,8 @@ dunst &
 # which we possibly should set in the Welcome Wizard,
 # but then the color would be wrong for the Welcome Wizard
 # Do not run this if we are running inside a virtual machine
-if [ -z "$VIRTUAL_MACHINE" ] ; then
+# Also needs a time zone: getlalo reads /var/db/zoneinfo, which Live mode may not have
+if [ -z "$VIRTUAL_MACHINE" ] && [ -s /var/db/zoneinfo ] ; then
   redshift -t 6500:5500 -l$(getlalo) &
 fi
 

@@ -431,7 +431,7 @@ case ${2} in
     __log "${DEV}: attach"
 
     # ignore system partitions lik EFI or MSR
-    if ["${IGNORE_SYS_PARTS" = 'YES"]
+    if [ "${IGNORE_SYS_PARTS}" = 'YES' ]
     then
       SYS_DEV=$( echo ${1} | grep -E -o '^[a-z]+[0-9]+')
       SYS_GPART=$( gpart show -p -r ${SYS_DEV} | sed 's@=>@@g' | grep " ${1} " | awk '{print $4}' )
