@@ -15,7 +15,11 @@ export PATH=~/bin:~/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/games:/usr/sb
 
 # Use library to display symbols for keyboard shortcuts
 # https://github.com/helloSystem/hello/issues/46
-export LD_PRELOAD=/usr/local/lib/libQKeySequenceOverride.so.1.0.0
+# Only if it exists: the runtime linker refuses to start any program
+# whose LD_PRELOAD library is missing, which would stop the whole desktop
+if [ -f /usr/local/lib/libQKeySequenceOverride.so.1.0.0 ] ; then
+  export LD_PRELOAD=/usr/local/lib/libQKeySequenceOverride.so.1.0.0
+fi
 
 # Find out whether we are running in a virtual machine
 VM_GUEST=$(/sbin/sysctl -n kern.vm_guest)

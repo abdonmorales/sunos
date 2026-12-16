@@ -30,11 +30,11 @@ if [ "$(kenv -q boot_verbose)" = "YES" ] ; then
     {
       echo "===== desktop session after 75 s"
       ps -axww -o pid,user,etime,command | grep -vE ' \[|getty|sleep ' | tail -n 60
-      for log in /var/log/Xorg.0.log /tmp/start-hello.log /home/*/.xsession-errors ; do
+      for log in /var/log/Xorg.0.log /tmp/start-hello.log /home/*/.xsession-errors /var/log/slim.log ; do
         [ -f "${log}" ] || continue
         echo "===== ${log}"
-        grep -E '\(EE\)|\(WW\)|rror|using initial mode|Output|scfb' "${log}" | tail -n 40
-        tail -n 30 "${log}"
+        grep -E '\(EE\)|\(WW\)|rror|not found|using initial mode|Output|scfb' "${log}" | tail -n 40
+        tail -n 60 "${log}"
       done
       echo "===== end"
     } > /dev/console 2>&1

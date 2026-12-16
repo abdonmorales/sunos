@@ -4,12 +4,12 @@
 # builds). Called by settings/script.sunos with ${uzip} and ${cwd} set.
 #
 # Built here: launch (also open, bundle-thumbnailer, xdg-open), DSBexec,
-# QtPlugin, Filer, Menu and Dock, at the commits pinned below, with the build
+# QKeySequenceOverride, QtPlugin, Filer, Menu and Dock, at the commits pinned below, with the build
 # steps of each project's own FreeBSD CI (.cirrus.yml).
 # KWin.app is a wrapper around FreeBSD's plasma6-kwin-x11 package: helloSystem's
 # KWin.app bundles Plasma 5's KWin, which FreeBSD no longer packages.
 # Not built yet on these architectures: gmenudbusmenuproxy (global menus for Gtk
-# apps), QHexEdit, QTerminal, fuse-archive, elfsize, tuntox, QKeySequenceOverride.
+# apps), QHexEdit, QTerminal, fuse-archive, elfsize, tuntox.
 
 set -e
 
@@ -19,6 +19,7 @@ QTPLUGIN_COMMIT=6d3bdb4efb221969e82ecbe34bab809fd26ec286
 FILER_COMMIT=d4576b519a4a42e81e342c63f7f2a815c149656c
 MENU_COMMIT=128001442d0e5a1c31ddda948e7424e7e68e064e
 DOCK_COMMIT=7a3163abaea8a58941f9e7797e4c1e69950e9eff
+QKSO_COMMIT=57e0332437c5bae9a2911ed4f4ed27c88d6598f7
 
 # Needed only to build; removed again at the end unless the image already had them
 BUILD_ONLY="git-lite cmake ninja kf6-extra-cmake-modules lxqt-build-tools"
@@ -49,6 +50,7 @@ fetch_src QtPlugin "${QTPLUGIN_COMMIT}"
 fetch_src Filer "${FILER_COMMIT}"
 fetch_src Menu "${MENU_COMMIT}"
 fetch_src Dock "${DOCK_COMMIT}"
+fetch_src QKeySequenceOverride "${QKSO_COMMIT}"
 
 jobs=$(sysctl -n hw.ncpu)
 inimage()
@@ -64,6 +66,10 @@ install -m 0755 "${uzip}${src}/launch/build/launch" "${uzip}${src}/launch/build/
 # DSBexec
 inimage "cd ${src}/DSBexec && mkdir build && cd build && \$(ls /usr/local/lib/qt5/bin/qmake /usr/local/bin/qmake-qt5 2>/dev/null | head -n 1) .. && make -j${jobs}"
 install -m 0755 "${uzip}${src}/DSBexec/build/dsbexec" "${uzip}/usr/local/bin/"
+
+# QKeySequenceOverride: start-hello preloads it so that menus show keyboard shortcut symbols
+inimage "cd ${src}/QKeySequenceOverride && \$(ls /usr/local/lib/qt5/bin/qmake /usr/local/bin/qmake-qt5 2>/dev/null | head -n 1) override.pro && make -j${jobs}"
+install -m 0644 "${uzip}${src}/QKeySequenceOverride/libQKeySequenceOverride.so.1.0.0" "${uzip}/usr/local/lib/"
 
 # QtPlugin: platform theme (panda), style, sounds and stylesheet
 inimage "cd ${src}/QtPlugin && mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local && make -j${jobs} && make install"
