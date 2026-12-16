@@ -1,5 +1,8 @@
 #!/bin/sh
 
+# This script is intended to be invoked by a desktop file
+# (in Live mode, init_script replaces the line above with logging to /tmp/start-hello.log)
+
 set -x
 
 # from /usr/local/share/xsessions

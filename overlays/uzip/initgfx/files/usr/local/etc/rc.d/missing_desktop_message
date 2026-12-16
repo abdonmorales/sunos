@@ -29,7 +29,17 @@ if [ "$(kenv -q boot_verbose)" = "YES" ] ; then
     sleep 60
     {
       echo "===== desktop session after 75 s"
-      ps -axww -o pid,user,etime,command | grep -vE ' \[|getty|sleep ' | tail -n 60
+      ps -axww -o pid,ppid,user,state,wchan,etime,command | grep -vE ' \[|getty' | tail -n 80
+      for pid in $(pgrep -f start-hello) ; do
+        echo "===== start-hello ${pid}: kernel stack, files, children"
+        procstat -kk "${pid}"
+        procstat -f "${pid}"
+        pgrep -lP "${pid}"
+      done
+      kenv | grep -iE 'lang|boot_'
+      sysctl kern.vm_guest hw.hv_vendor
+      ls -la /tmp /usr/local/var/localize 2>&1
+      cat /usr/local/var/localize/include 2>&1
       for log in /var/log/Xorg.0.log /tmp/start-hello.log /home/*/.xsession-errors /var/log/slim.log ; do
         [ -f "${log}" ] || continue
         echo "===== ${log}"
